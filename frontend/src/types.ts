@@ -7,9 +7,11 @@ export type AuthResponse = {
   userId: string
   email: string
   fullName: string
+  role: 'STUDENT' | 'ADMIN'
 }
 
 export type ProfileRequest = {
+  careerGoalId?: string | null
   direction: Direction
   desiredTechnologies: string[]
   currentLevel: SkillLevel
@@ -106,10 +108,60 @@ export type Analytics = {
   completionPercent: number
   averageAssessmentScore: number
   currentItem: RouteItem | null
-  scoreDynamics: Array<{ topicId: string; score: number; createdAt?: string }>
+  completedBlocks: number
+  totalBlocks: number
+  remainingBlocks: number
+  estimatedWeeksLeft: number
+  strongTopics: string[]
+  weakTopics: string[]
+  nextActions: string[]
+  scoreDynamics: number[]
   routeHistory: string[]
 }
 
 export type AssistantResponse = {
   answer: string
+}
+
+export type CareerGoal = {
+  id: string
+  title: string
+  direction: Direction
+  description: string
+  technologies: string[]
+  recommendedLevel: SkillLevel
+  weeklyHoursHint: number
+}
+
+export type RoutePreview = {
+  direction: Direction
+  totalBlocks: number
+  estimatedHours: number
+  estimatedWeeks: number
+  items: RouteItem[]
+  explanations: string[]
+}
+
+export type RouteExplanation = {
+  explanations: string[]
+  nextActions: string[]
+}
+
+export type WeeklyPlan = {
+  weeklyHours: number
+  estimatedWeeks: number
+  weeks: Array<{
+    weekNumber: number
+    plannedHours: number
+    items: RouteItem[]
+  }>
+}
+
+export type MaterialNote = {
+  id: string
+  materialId: string
+  topicId: string
+  note: string
+  favorite: boolean
+  updatedAt: string
 }

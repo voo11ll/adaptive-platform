@@ -1,5 +1,5 @@
-import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2 } from 'lucide-react'
-import type { Material, RouteDto, Topic } from '../types'
+import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Star } from 'lucide-react'
+import type { Material, MaterialNote, RouteDto, Topic } from '../types'
 import { EmptyState } from './EmptyState'
 
 type MaterialsViewProps = {
@@ -11,6 +11,8 @@ type MaterialsViewProps = {
   setScore: (score: number) => void
   onOpenMaterials: (topicId: string) => void
   onSubmitAssessment: () => void
+  notes: Record<string, MaterialNote>
+  onSaveNote: (materialId: string, topicId: string, note: string, favorite: boolean) => void
 }
 
 export function MaterialsView({
@@ -22,6 +24,8 @@ export function MaterialsView({
   setScore,
   onOpenMaterials,
   onSubmitAssessment,
+  notes,
+  onSaveNote,
 }: MaterialsViewProps) {
   const visibleTopicId = selectedTopicId || route?.currentItem?.topicId
   const routeItems = route?.items ?? []
@@ -89,6 +93,25 @@ export function MaterialsView({
                 Открыть ресурс
               </a>
             )}
+            <div className="note-editor">
+              <label>
+                Заметка к материалу
+                <textarea
+                  value={notes[material.id]?.note ?? ''}
+                  onChange={(event) =>
+                    onSaveNote(material.id, material.topicId, event.target.value, notes[material.id]?.favorite ?? false)
+                  }
+                  placeholder="Коротко запишите, что стоит повторить"
+                />
+              </label>
+              <button
+                className={notes[material.id]?.favorite ? 'secondary-action favorite active' : 'secondary-action favorite'}
+                onClick={() => onSaveNote(material.id, material.topicId, notes[material.id]?.note ?? '', !notes[material.id]?.favorite)}
+              >
+                <Star size={17} />
+                {notes[material.id]?.favorite ? 'В избранном' : 'В избранное'}
+              </button>
+            </div>
           </article>
         ))}
 

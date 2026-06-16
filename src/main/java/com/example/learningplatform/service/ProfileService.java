@@ -34,6 +34,7 @@ public class ProfileService {
             throw new IllegalArgumentException("Укажите хотя бы одну технологию");
         }
         profile.setUserId(userId);
+        profile.setCareerGoalId(request.careerGoalId());
         profile.setDirection(request.direction());
         profile.setDesiredTechnologies(technologies);
         profile.setCurrentLevel(request.currentLevel());

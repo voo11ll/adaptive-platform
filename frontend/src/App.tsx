@@ -2,6 +2,7 @@ import {
   BarChart3,
   BookOpen,
   Bot,
+  CalendarDays,
   ClipboardCheck,
   LayoutDashboard,
   Loader2,
@@ -10,6 +11,7 @@ import {
   RefreshCw,
   Route,
   Sparkles,
+  Target,
   UserRound,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -19,28 +21,37 @@ import { AnalyticsView } from './components/AnalyticsView'
 import { AssistantView } from './components/AssistantView'
 import { ConstructorView } from './components/ConstructorView'
 import { DiagnosticView } from './components/DiagnosticView'
+import { GoalsView } from './components/GoalsView'
 import { MaterialsView } from './components/MaterialsView'
 import { NavButton } from './components/NavButton'
 import { ProfileView } from './components/ProfileView'
 import { RoadmapView } from './components/RoadmapView'
+import { RouteInsights } from './components/RouteInsights'
+import { WeeklyPlanView } from './components/WeeklyPlanView'
 import { directions, modeLabels, pageTitle } from './config'
+import type { Section } from './config'
 import type {
   Analytics,
+  CareerGoal,
   DiagnosticQuestion,
   DiagnosticResult,
   Material,
+  MaterialNote,
   ProfileRequest,
+  RouteExplanation,
   RouteDto,
+  RoutePreview,
   Topic,
   UserProfile,
+  WeeklyPlan,
 } from './types'
 import { calculateCompletion } from './utils'
 import './App.css'
 
 type AuthMode = 'login' | 'register'
-type Section = 'roadmap' | 'profile' | 'diagnostic' | 'materials' | 'constructor' | 'analytics' | 'assistant'
 
 const defaultProfile: ProfileRequest = {
+  careerGoalId: null,
   direction: 'BACKEND',
   desiredTechnologies: ['Python', 'FastAPI', 'Java', 'Spring Boot', 'Docker', 'CI', 'Portfolio'],
   currentLevel: 'BASIC',
@@ -58,14 +69,20 @@ function App() {
   const [profileDraft, setProfileDraft] = useState<ProfileRequest>(defaultProfile)
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [topics, setTopics] = useState<Topic[]>([])
+  const [goals, setGoals] = useState<CareerGoal[]>([])
   const [questions, setQuestions] = useState<DiagnosticQuestion[]>([])
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [diagnosticResult, setDiagnosticResult] = useState<DiagnosticResult | null>(null)
   const [route, setRoute] = useState<RouteDto | null>(null)
   const [selectedTopicId, setSelectedTopicId] = useState('')
   const [materials, setMaterials] = useState<Material[]>([])
+  const [materialNotes, setMaterialNotes] = useState<Record<string, MaterialNote>>({})
   const [score, setScore] = useState(85)
   const [analytics, setAnalytics] = useState<Analytics | null>(null)
+  const [routePreview, setRoutePreview] = useState<RoutePreview | null>(null)
+  const [routeExplanation, setRouteExplanation] = useState<RouteExplanation | null>(null)
+  const [weeklyPlan, setWeeklyPlan] = useState<WeeklyPlan | null>(null)
+  const [weeklyHours, setWeeklyHours] = useState(6)
   const [assistantQuestion, setAssistantQuestion] = useState('Почему этот блок стоит именно здесь в маршруте?')
   const [assistantAnswer, setAssistantAnswer] = useState('')
   const [busy, setBusy] = useState(false)
@@ -131,6 +148,7 @@ function App() {
 
     setProfile(savedProfile)
     setProfileDraft({
+      careerGoalId: savedProfile.careerGoalId,
       direction: savedProfile.direction,
       desiredTechnologies: savedProfile.desiredTechnologies,
       currentLevel: savedProfile.currentLevel,
@@ -138,9 +156,14 @@ function App() {
       preferredFormat: savedProfile.preferredFormat,
     })
 
+    await loadGoals(nextToken, savedProfile.direction)
     await loadKnowledge(nextToken, savedProfile.direction)
-    await loadRoute(nextToken)
-    await loadAnalytics(nextToken)
+    const loadedRoute = await loadRoute(nextToken)
+    if (loadedRoute) {
+      await loadAnalytics(nextToken)
+      await loadRouteExplanation(nextToken)
+      await loadWeeklyPlan(nextToken)
+    }
   }
 
   async function loadKnowledge(nextToken = token, nextDirection = direction) {
@@ -148,16 +171,49 @@ function App() {
     if (result) setTopics(result)
   }
 
+  async function loadGoals(nextToken = token, nextDirection = direction) {
+    const result = await run(() => api.getGoals(nextToken, nextDirection))
+    if (result) setGoals(result)
+  }
+
   async function loadRoute(nextToken = token) {
-    const result = await run(() => api.getActiveRoute(nextToken))
-    if (!result) return
-    setRoute(result)
-    setSelectedTopicId(result.currentItem?.topicId ?? result.items[0]?.topicId ?? '')
+    setBusy(true)
+    try {
+      const result = await api.getActiveRoute(nextToken)
+      setRoute(result)
+      setSelectedTopicId(result.currentItem?.topicId ?? result.items[0]?.topicId ?? '')
+      return result
+    } catch (exception) {
+      const message = exception instanceof Error ? exception.message : 'Неизвестная ошибка'
+      if (message.includes('Active route not found')) {
+        setRoute(null)
+        return null
+      }
+      setError(message)
+      return null
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function loadAnalytics(nextToken = token) {
     const result = await run(() => api.getAnalytics(nextToken))
     if (result) setAnalytics(result)
+  }
+
+  async function loadRouteExplanation(nextToken = token) {
+    const result = await run(() => api.getRouteExplanation(nextToken))
+    if (result) setRouteExplanation(result)
+  }
+
+  async function loadWeeklyPlan(nextToken = token) {
+    const result = await run(() => api.getWeeklyPlan(nextToken, weeklyHours))
+    if (result) setWeeklyPlan(result)
+  }
+
+  async function previewRoute() {
+    const result = await run(() => api.previewRoute(token, profileDraft.direction, weeklyHours), 'Предпросмотр маршрута рассчитан')
+    if (result) setRoutePreview(result)
   }
 
   async function handleAuth(event: FormEvent<HTMLFormElement>) {
@@ -186,7 +242,10 @@ function App() {
     const result = await run(() => api.saveProfile(token, profileDraft))
     if (!result) return
     setProfile(result)
+    setProfileDraft((current) => ({ ...current, careerGoalId: result.careerGoalId }))
+    await loadGoals(token, result.direction)
     await loadKnowledge(token, result.direction)
+    await previewRoute()
     setNotice('Профиль сохранён. Можно проходить диагностику или формировать маршрут.')
     setSection('diagnostic')
   }
@@ -215,6 +274,8 @@ function App() {
     setRoute(result)
     setSelectedTopicId(result.currentItem?.topicId ?? result.items[0]?.topicId ?? '')
     await loadAnalytics(token)
+    await loadRouteExplanation(token)
+    await loadWeeklyPlan(token)
     setNotice(`Маршрут сформирован: ${result.items.length} блоков.`)
   }
 
@@ -234,6 +295,10 @@ function App() {
     const result = await run(() => api.getMaterials(token, topicId, true))
     if (!result) return
     setMaterials(result)
+    const notes = await run(() => api.getMaterialNotes(token, topicId))
+    if (notes) {
+      setMaterialNotes(Object.fromEntries(notes.map((note) => [note.materialId, note])))
+    }
     setSection('materials')
   }
 
@@ -260,11 +325,31 @@ function App() {
     if (!result) return
     setRoute(result.route)
     await loadAnalytics(token)
+    await loadRouteExplanation(token)
+    await loadWeeklyPlan(token)
     setNotice(
       result.score >= 80
         ? 'Блок завершён. Следующий блок маршрута открыт.'
         : 'Маршрут адаптирован: добавлены рекомендации для повторения.',
     )
+  }
+
+  async function saveMaterialNote(materialId: string, topicId: string, note: string, favorite: boolean) {
+    setMaterialNotes((current) => ({
+      ...current,
+      [materialId]: {
+        id: current[materialId]?.id ?? materialId,
+        materialId,
+        topicId,
+        note,
+        favorite,
+        updatedAt: new Date().toISOString(),
+      },
+    }))
+    const result = await run(() => api.saveMaterialNote(token, { materialId, topicId, note, favorite }), 'Заметка сохранена')
+    if (result) {
+      setMaterialNotes((current) => ({ ...current, [materialId]: result }))
+    }
   }
 
   async function addTopic(topicId: string) {
@@ -386,8 +471,10 @@ function App() {
         <nav className="nav-list">
           <NavButton icon={<LayoutDashboard size={18} />} label="Roadmap" active={section === 'roadmap'} onClick={() => setSection('roadmap')} />
           <NavButton icon={<UserRound size={18} />} label="Профиль" active={section === 'profile'} onClick={() => setSection('profile')} />
+          <NavButton icon={<Target size={18} />} label="Цели" active={section === 'goals'} onClick={() => setSection('goals')} />
           <NavButton icon={<ClipboardCheck size={18} />} label="Диагностика" active={section === 'diagnostic'} onClick={() => setSection('diagnostic')} />
           <NavButton icon={<BookOpen size={18} />} label="Материалы" active={section === 'materials'} onClick={() => void openCurrentMaterials()} />
+          <NavButton icon={<CalendarDays size={18} />} label="План" active={section === 'plan'} onClick={() => void loadWeeklyPlan().then(() => setSection('plan'))} />
           <NavButton icon={<Map size={18} />} label="Конструктор" active={section === 'constructor'} onClick={() => setSection('constructor')} />
           <NavButton icon={<BarChart3 size={18} />} label="Аналитика" active={section === 'analytics'} onClick={() => setSection('analytics')} />
           <NavButton icon={<Bot size={18} />} label="ИИ-помощник" active={section === 'assistant'} onClick={() => setSection('assistant')} />
@@ -436,7 +523,21 @@ function App() {
                 draft={profileDraft}
                 setDraft={setProfileDraft}
                 onSave={saveProfile}
-                onDirectionChange={(nextDirection) => void loadKnowledge(token, nextDirection)}
+                onDirectionChange={(nextDirection) => {
+                  void loadKnowledge(token, nextDirection)
+                  void loadGoals(token, nextDirection)
+                }}
+              />
+            )}
+            {section === 'goals' && (
+              <GoalsView
+                goals={goals}
+                direction={direction}
+                draft={profileDraft}
+                setDraft={setProfileDraft}
+                preview={routePreview}
+                onPreview={previewRoute}
+                onSaveProfile={() => void saveProfile()}
               />
             )}
             {section === 'diagnostic' && (
@@ -460,6 +561,16 @@ function App() {
                 setScore={setScore}
                 onOpenMaterials={openMaterials}
                 onSubmitAssessment={submitAssessment}
+                notes={materialNotes}
+                onSaveNote={(materialId, topicId, note, favorite) => void saveMaterialNote(materialId, topicId, note, favorite)}
+              />
+            )}
+            {section === 'plan' && (
+              <WeeklyPlanView
+                plan={weeklyPlan}
+                weeklyHours={weeklyHours}
+                setWeeklyHours={setWeeklyHours}
+                onReload={() => void loadWeeklyPlan()}
               />
             )}
             {section === 'constructor' && (
@@ -511,6 +622,8 @@ function App() {
                 ))}
               </div>
             </div>
+
+            <RouteInsights explanation={routeExplanation} onReload={() => void loadRouteExplanation()} />
           </aside>
         </section>
       </main>

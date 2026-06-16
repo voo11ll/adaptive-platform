@@ -3,15 +3,20 @@ import type {
   AssistantResponse,
   AssessmentResponse,
   AuthResponse,
+  CareerGoal,
   ConstructorResponse,
   DiagnosticQuestion,
   DiagnosticResult,
   Direction,
   Material,
+  MaterialNote,
   ProfileRequest,
+  RouteExplanation,
   RouteDto,
+  RoutePreview,
   Topic,
   UserProfile,
+  WeeklyPlan,
 } from './types'
 
 const API_URL = import.meta.env.VITE_API_URL ?? ''
@@ -72,6 +77,9 @@ export const api = {
   saveProfile: (token: string, body: ProfileRequest) =>
     request<UserProfile>('/api/profile', { method: 'POST', token, body }),
 
+  getGoals: (token: string, direction?: Direction) =>
+    request<CareerGoal[]>(`/api/goals${direction ? `?direction=${direction}` : ''}`, { token }),
+
   getTopics: (token: string, direction: Direction) =>
     request<Topic[]>(`/api/knowledge/topics?direction=${direction}`, { token }),
 
@@ -90,8 +98,21 @@ export const api = {
 
   getActiveRoute: (token: string) => request<RouteDto>('/api/routes/active', { token }),
 
+  previewRoute: (token: string, direction: Direction, weeklyHours = 6) =>
+    request<RoutePreview>(`/api/routes/preview?direction=${direction}&weeklyHours=${weeklyHours}`, { token }),
+
+  getRouteExplanation: (token: string) => request<RouteExplanation>('/api/routes/explanation', { token }),
+
+  getWeeklyPlan: (token: string, weeklyHours = 6) =>
+    request<WeeklyPlan>(`/api/routes/weekly-plan?weeklyHours=${weeklyHours}`, { token }),
+
   getMaterials: (token: string, topicId: string, includeAdditional = true) =>
     request<Material[]>(`/api/materials?topicId=${topicId}&includeAdditional=${includeAdditional}`, { token }),
+
+  getMaterialNotes: (token: string, topicId: string) => request<MaterialNote[]>(`/api/notes?topicId=${topicId}`, { token }),
+
+  saveMaterialNote: (token: string, body: { materialId: string; topicId: string; note: string; favorite: boolean }) =>
+    request<MaterialNote>('/api/notes', { method: 'POST', token, body }),
 
   startTopic: (token: string, topicId: string) =>
     request<RouteDto>(`/api/routes/topics/${topicId}/start`, { method: 'POST', token }),

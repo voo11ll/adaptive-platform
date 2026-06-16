@@ -10,6 +10,8 @@ import jakarta.validation.constraints.Size;
 import java.util.Set;
 
 public record ProfileRequest(
+        String careerGoalId,
+
         @NotNull(message = "Направление обязательно")
         Direction direction,
 

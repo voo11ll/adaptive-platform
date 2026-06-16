@@ -25,16 +25,44 @@ export function AnalyticsView({ analytics, route, onReload }: AnalyticsViewProps
       <div className="analytics-grid">
         <div className="stat-box">
           <span>Средний балл</span>
-          <strong>{analytics?.averageAssessmentScore ?? 0}</strong>
+          <strong>{Math.round(analytics?.averageAssessmentScore ?? 0)}%</strong>
         </div>
         <div className="stat-box">
           <span>Активный блок</span>
           <strong>{analytics?.currentItem?.title ?? route?.currentItem?.title ?? 'Нет'}</strong>
         </div>
         <div className="stat-box">
-          <span>Блоков в маршруте</span>
-          <strong>{route?.items.length ?? 0}</strong>
+          <span>Пройдено блоков</span>
+          <strong>{analytics ? `${analytics.completedBlocks}/${analytics.totalBlocks}` : `0/${route?.items.length ?? 0}`}</strong>
         </div>
+        <div className="stat-box">
+          <span>Осталось недель</span>
+          <strong>{analytics?.estimatedWeeksLeft ?? 0}</strong>
+        </div>
+      </div>
+
+      <div className="analytics-grid">
+        <div className="stat-box">
+          <span>Сильные темы</span>
+          {(analytics?.strongTopics ?? []).slice(0, 5).map((topic) => (
+            <em className="mini-line" key={topic}>{topic}</em>
+          ))}
+          {analytics?.strongTopics.length === 0 && <p className="muted">Появятся после проверочных работ 80+.</p>}
+        </div>
+        <div className="stat-box">
+          <span>Зоны повторения</span>
+          {(analytics?.weakTopics ?? []).slice(0, 5).map((topic) => (
+            <em className="mini-line warning" key={topic}>{topic}</em>
+          ))}
+          {analytics?.weakTopics.length === 0 && <p className="muted">Пока нет тем с баллом ниже 80.</p>}
+        </div>
+      </div>
+
+      <div className="validation-card valid">
+        <strong>Следующие действия</strong>
+        {(analytics?.nextActions ?? []).map((action) => (
+          <span key={action}>{action}</span>
+        ))}
       </div>
 
       <div className="history-list">

@@ -4,7 +4,10 @@ import com.example.learningplatform.dto.AssessmentRequest;
 import com.example.learningplatform.dto.AssessmentResponse;
 import com.example.learningplatform.dto.ConstructorResponse;
 import com.example.learningplatform.dto.ReorderRouteRequest;
+import com.example.learningplatform.dto.RouteExplanationDto;
 import com.example.learningplatform.dto.RouteDto;
+import com.example.learningplatform.dto.RoutePreviewDto;
+import com.example.learningplatform.dto.WeeklyPlanDto;
 import com.example.learningplatform.entity.Direction;
 import com.example.learningplatform.security.CurrentUserService;
 import com.example.learningplatform.service.RouteService;
@@ -36,6 +39,24 @@ public class RouteController {
     @GetMapping("/active")
     public RouteDto active() {
         return routeService.getActiveRoute(currentUserService.currentUserId());
+    }
+
+    @GetMapping("/preview")
+    public RoutePreviewDto preview(
+            @RequestParam Direction direction,
+            @RequestParam(defaultValue = "6") int weeklyHours
+    ) {
+        return routeService.previewRoute(currentUserService.currentUserId(), direction, weeklyHours);
+    }
+
+    @GetMapping("/explanation")
+    public RouteExplanationDto explanation() {
+        return routeService.explainActiveRoute(currentUserService.currentUserId());
+    }
+
+    @GetMapping("/weekly-plan")
+    public WeeklyPlanDto weeklyPlan(@RequestParam(defaultValue = "6") int weeklyHours) {
+        return routeService.weeklyPlan(currentUserService.currentUserId(), weeklyHours);
     }
 
     @PostMapping("/{routeId}/topics/{topicId}")

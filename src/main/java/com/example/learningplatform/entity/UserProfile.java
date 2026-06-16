@@ -30,6 +30,8 @@ public class UserProfile {
     @Column(unique = true, nullable = false)
     private String userId;
 
+    private String careerGoalId;
+
     @Enumerated(EnumType.STRING)
     private Direction direction;
 

@@ -621,6 +621,85 @@ button:disabled {
   gap: 10px;
 }
 
+.goal-grid,
+.week-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.goal-card,
+.week-card,
+.preview-panel {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: white;
+  text-align: left;
+}
+
+.goal-card p,
+.explain-list p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.goal-card span {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.goal-card.active,
+.goal-card:hover {
+  border-color: var(--accent);
+  background: #eef4ff;
+}
+
+.chip-row,
+.preview-list,
+.explain-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip-row em,
+.preview-list span,
+.mini-line {
+  display: inline-flex;
+  border-radius: 999px;
+  padding: 6px 9px;
+  color: var(--ink);
+  background: var(--surface-soft);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.preview-panel h3 {
+  margin: 0;
+  color: var(--ink);
+}
+
+.explain-list.compact {
+  display: grid;
+}
+
+.inline-control {
+  display: grid;
+  grid-template-columns: 90px auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.full-width {
+  width: 100%;
+}
+
 .template-card {
   display: grid;
   min-height: 92px;
@@ -744,6 +823,24 @@ button:disabled {
   font-weight: 800;
 }
 
+.note-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.note-editor textarea {
+  min-height: 82px;
+}
+
+.favorite.active {
+  color: var(--amber);
+  background: #fff4df;
+}
+
 .material-type.practice {
   color: var(--green);
   background: #e6f7ef;
@@ -807,6 +904,11 @@ button:disabled {
 .stat-box strong {
   color: var(--ink);
   font-size: 22px;
+}
+
+.mini-line.warning {
+  color: var(--amber);
+  background: #fff4df;
 }
 
 .history-list span {
@@ -884,11 +986,15 @@ button:disabled {
   .form-grid,
   .answer-grid,
   .template-grid,
+  .goal-grid,
+  .week-grid,
   .constructor-grid,
   .analytics-grid,
   .assistant-layout,
   .assessment-panel,
-  .block-switcher {
+  .block-switcher,
+  .note-editor,
+  .inline-control {
     grid-template-columns: 1fr;
   }
 

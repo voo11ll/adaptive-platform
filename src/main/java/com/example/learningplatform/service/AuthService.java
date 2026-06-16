@@ -35,7 +35,7 @@ public class AuthService {
         user.setEmail(email);
         user.setFullName(request.fullName());
         user.setPasswordHash(passwordEncoder.encode(request.password()));
-        user.setRole(UserRole.STUDENT);
+        user.setRole(appUserRepository.count() == 0 ? UserRole.ADMIN : UserRole.STUDENT);
         AppUser saved = appUserRepository.save(user);
         return response(saved);
     }
@@ -49,7 +49,7 @@ public class AuthService {
     }
 
     private AuthResponse response(AppUser user) {
-        return new AuthResponse(jwtService.generate(user), user.getId(), user.getEmail(), user.getFullName());
+        return new AuthResponse(jwtService.generate(user), user.getId(), user.getEmail(), user.getFullName(), user.getRole().name());
     }
 
     private String normalizeEmail(String email) {

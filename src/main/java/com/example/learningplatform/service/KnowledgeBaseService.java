@@ -2,6 +2,7 @@ package com.example.learningplatform.service;
 
 import com.example.learningplatform.dto.EdgeDto;
 import com.example.learningplatform.dto.GraphDto;
+import com.example.learningplatform.dto.MaterialRequest;
 import com.example.learningplatform.dto.NodeDto;
 import com.example.learningplatform.entity.Direction;
 import com.example.learningplatform.entity.Material;
@@ -46,5 +47,39 @@ public class KnowledgeBaseService {
                 .map(dep -> new EdgeDto(dep.getDependsOnTopicId(), dep.getTopicId()))
                 .toList();
         return new GraphDto(nodes, edges, null);
+    }
+
+    public Material createMaterial(MaterialRequest request) {
+        Material material = new Material();
+        applyMaterialRequest(material, request);
+        return materialRepository.save(material);
+    }
+
+    public Material updateMaterial(String id, MaterialRequest request) {
+        Material material = materialRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Материал не найден: " + id));
+        applyMaterialRequest(material, request);
+        return materialRepository.save(material);
+    }
+
+    public void deleteMaterial(String id) {
+        if (!materialRepository.existsById(id)) {
+            throw new IllegalArgumentException("Материал не найден: " + id);
+        }
+        materialRepository.deleteById(id);
+    }
+
+    private void applyMaterialRequest(Material material, MaterialRequest request) {
+        if (!topicRepository.existsById(request.topicId())) {
+            throw new IllegalArgumentException("Тема не найдена: " + request.topicId());
+        }
+        material.setTopicId(request.topicId());
+        material.setTitle(request.title().trim());
+        material.setType(request.type());
+        material.setDifficulty(request.difficulty());
+        material.setContent(request.content().trim());
+        material.setUrl(request.url() == null || request.url().isBlank() ? null : request.url().trim());
+        material.setAdditional(request.additional());
+        material.setPosition(request.position() == null ? 100 : request.position());
     }
 }

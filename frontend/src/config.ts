@@ -1,6 +1,6 @@
 import type { Direction, LearningPreference, ProfileRequest, RouteItem, SkillLevel } from './types'
 
-export type Section = 'roadmap' | 'profile' | 'diagnostic' | 'materials' | 'constructor' | 'analytics' | 'assistant'
+export type Section = 'roadmap' | 'profile' | 'goals' | 'diagnostic' | 'materials' | 'plan' | 'constructor' | 'analytics' | 'assistant'
 
 export const directions: Array<{ value: Direction; label: string; hint: string }> = [
   { value: 'BACKEND', label: 'Backend', hint: 'Python, Java, FastAPI, Spring Boot' },
@@ -97,8 +97,10 @@ export function pageTitle(section: Section) {
   const titles: Record<Section, string> = {
     roadmap: 'Индивидуальный roadmap',
     profile: 'Профиль обучения',
+    goals: 'Карьерные цели',
     diagnostic: 'Входная диагностика',
     materials: 'Материалы блока',
+    plan: 'Недельный план',
     constructor: 'Конструктор программы',
     analytics: 'Аналитика прогресса',
     assistant: 'ИИ-помощник',

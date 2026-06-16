@@ -2,8 +2,13 @@ package com.example.learningplatform.service;
 
 import com.example.learningplatform.dto.AssessmentResponse;
 import com.example.learningplatform.dto.ConstructorResponse;
+import com.example.learningplatform.dto.RouteExplanationDto;
 import com.example.learningplatform.dto.RouteDto;
 import com.example.learningplatform.dto.RouteItemDto;
+import com.example.learningplatform.dto.RoutePreviewDto;
+import com.example.learningplatform.dto.WeeklyPlanDto;
+import com.example.learningplatform.dto.WeeklyPlanItemDto;
+import com.example.learningplatform.entity.CareerGoal;
 import com.example.learningplatform.entity.AssessmentResult;
 import com.example.learningplatform.entity.Direction;
 import com.example.learningplatform.entity.LearningRoute;
@@ -22,6 +27,7 @@ import com.example.learningplatform.entity.TopicMasteryStatus;
 import com.example.learningplatform.entity.UserProfile;
 import com.example.learningplatform.entity.UserProgress;
 import com.example.learningplatform.repository.AssessmentResultRepository;
+import com.example.learningplatform.repository.CareerGoalRepository;
 import com.example.learningplatform.repository.LearningRouteItemRepository;
 import com.example.learningplatform.repository.LearningRouteRepository;
 import com.example.learningplatform.repository.MaterialRepository;
@@ -56,6 +62,7 @@ public class RouteService {
 
     private final TopicRepository topicRepository;
     private final TopicDependencyRepository dependencyRepository;
+    private final CareerGoalRepository careerGoalRepository;
     private final UserProgressRepository progressRepository;
     private final UserProfileRepository profileRepository;
     private final LearningRouteRepository routeRepository;
@@ -78,35 +85,16 @@ public class RouteService {
         route.setActive(true);
         route = routeRepository.save(route);
 
-        List<Topic> topics = topicRepository.findByDirectionOrderBySequenceNumberAsc(direction);
-        List<TopicDependency> dependencies = dependencyRepository.findAll();
-        UserProfile profile = profileRepository.findByUserId(userId).orElse(null);
-        Set<String> desiredTechnologies = desiredTechnologies(profile);
-        Map<String, UserProgress> progressByTopic = progressRepository.findByUserId(userId).stream()
-                .collect(Collectors.toMap(UserProgress::getTopicId, progress -> progress));
-        Set<String> directTargetTopicIds = resolveDirectTargetTopicIds(profile, desiredTechnologies, topics);
-        Set<String> requiredTopicIds = resolveRequiredTopicIds(
-                profile,
-                desiredTechnologies,
-                directTargetTopicIds,
-                topics,
-                dependencies,
-                progressByTopic
-        );
-
-        List<String> orderedTopicIds = topologicalTopicIds(topics, dependencies, desiredTechnologies).stream()
-                .filter(requiredTopicIds::contains)
-                .filter(topicId -> !isMastered(progressByTopic.get(topicId)))
-                .toList();
+        RoutePlan plan = buildRoutePlan(userId, direction);
 
         int position = 1;
-        for (String topicId : orderedTopicIds) {
+        for (String topicId : plan.orderedTopicIds()) {
             LearningRouteItem item = new LearningRouteItem();
             item.setRouteId(route.getId());
             item.setUserId(userId);
             item.setTopicId(topicId);
             item.setPosition(position);
-            item.setMode(modeFor(profile, progressByTopic.get(topicId), topicId, directTargetTopicIds));
+            item.setMode(modeFor(plan.profile(), plan.progressByTopic().get(topicId), topicId, plan.directTargetTopicIds()));
             item.setSource(RouteItemSource.GENERATED);
             item.setStatus(position == 1 ? RouteItemStatus.AVAILABLE : RouteItemStatus.LOCKED);
             routeItemRepository.save(item);
@@ -122,6 +110,95 @@ public class RouteService {
         LearningRoute route = routeRepository.findByUserIdAndActiveTrue(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Active route not found for userId=" + userId));
         return getRoute(route.getId(), userId);
+    }
+
+    public RoutePreviewDto previewRoute(String userId, Direction direction, int weeklyHours) {
+        RoutePlan plan = buildRoutePlan(userId, direction);
+        Map<String, Topic> topicById = plan.topics().stream().collect(Collectors.toMap(Topic::getId, topic -> topic));
+        List<RouteItemDto> items = new ArrayList<>();
+        int position = 1;
+        for (String topicId : plan.orderedTopicIds()) {
+            Topic topic = topicById.get(topicId);
+            items.add(new RouteItemDto(
+                    "preview-" + topicId,
+                    topicId,
+                    topic == null ? topicId : topic.getTitle(),
+                    topic == null ? null : topic.getTechnology(),
+                    position,
+                    modeFor(plan.profile(), plan.progressByTopic().get(topicId), topicId, plan.directTargetTopicIds()),
+                    position == 1 ? RouteItemStatus.AVAILABLE : RouteItemStatus.LOCKED,
+                    RouteItemSource.GENERATED
+            ));
+            position++;
+        }
+        int estimatedHours = items.stream()
+                .mapToInt(item -> estimatedHours(item.mode(), topicById.get(item.topicId())))
+                .sum();
+        int safeWeeklyHours = Math.max(2, Math.min(30, weeklyHours));
+        int estimatedWeeks = estimatedHours == 0 ? 0 : (int) Math.ceil(estimatedHours / (double) safeWeeklyHours);
+        return new RoutePreviewDto(
+                direction,
+                items.size(),
+                estimatedHours,
+                estimatedWeeks,
+                items,
+                explanationForPlan(plan, items)
+        );
+    }
+
+    public RouteExplanationDto explainActiveRoute(String userId) {
+        RouteDto route = getActiveRoute(userId);
+        UserProfile profile = profileRepository.findByUserId(userId).orElse(null);
+        List<String> explanations = new ArrayList<>();
+        explanations.add("Маршрут построен по графу зависимостей: блок появляется только после необходимых предшественников.");
+        if (profile != null) {
+            explanations.add("Учитываются направление " + profile.getDirection() + ", уровень " + profile.getCurrentLevel()
+                    + ", интересы: " + String.join(", ", desiredTechnologies(profile)) + ".");
+        }
+        explanations.add("Темы со статусом MASTERED после диагностики не добавляются в основной маршрут.");
+        explanations.add("Для частично освоенных тем используется режим PRACTICE_ONLY: меньше теории, больше закрепления.");
+        explanations.add("Закрытые блоки открываются последовательно после успешной проверочной работы с баллом 80+.");
+
+        List<String> nextActions = new ArrayList<>();
+        if (route.currentItem() == null) {
+            nextActions.add("Маршрут завершён или пуст: можно добавить новые блоки через конструктор.");
+        } else {
+            nextActions.add("Откройте материалы блока: " + route.currentItem().title() + ".");
+            nextActions.add("После изучения сдайте проверочную работу: 80+ откроет следующий блок, 50-79 добавит практику, ниже 50 добавит поддержку.");
+        }
+        nextActions.add("Используйте заметки и избранное, чтобы сохранить полезные материалы для повторения.");
+        return new RouteExplanationDto(explanations, nextActions);
+    }
+
+    public WeeklyPlanDto weeklyPlan(String userId, int weeklyHours) {
+        RouteDto route = getActiveRoute(userId);
+        int safeWeeklyHours = Math.max(2, Math.min(30, weeklyHours));
+        Map<String, Topic> topicById = topicRepository.findAllById(route.items().stream().map(RouteItemDto::topicId).toList())
+                .stream()
+                .collect(Collectors.toMap(Topic::getId, topic -> topic));
+
+        List<WeeklyPlanItemDto> weeks = new ArrayList<>();
+        List<RouteItemDto> currentItems = new ArrayList<>();
+        int currentHours = 0;
+        int week = 1;
+        for (RouteItemDto item : route.items()) {
+            if (item.status() == RouteItemStatus.COMPLETED) {
+                continue;
+            }
+            int hours = estimatedHours(item.mode(), topicById.get(item.topicId()));
+            if (!currentItems.isEmpty() && currentHours + hours > safeWeeklyHours) {
+                weeks.add(new WeeklyPlanItemDto(week, currentHours, List.copyOf(currentItems)));
+                currentItems.clear();
+                currentHours = 0;
+                week++;
+            }
+            currentItems.add(item);
+            currentHours += hours;
+        }
+        if (!currentItems.isEmpty()) {
+            weeks.add(new WeeklyPlanItemDto(week, currentHours, List.copyOf(currentItems)));
+        }
+        return new WeeklyPlanDto(safeWeeklyHours, weeks.size(), weeks);
     }
 
     public RouteDto getRoute(String routeId, String userId) {
@@ -293,8 +370,70 @@ public class RouteService {
         return new ConstructorResponse(true, List.of(), getRoute(routeId, userId));
     }
 
+    private RoutePlan buildRoutePlan(String userId, Direction direction) {
+        List<Topic> topics = topicRepository.findByDirectionOrderBySequenceNumberAsc(direction);
+        List<TopicDependency> dependencies = dependencyRepository.findAll();
+        UserProfile profile = profileRepository.findByUserId(userId).orElse(null);
+        Set<String> desiredTechnologies = desiredTechnologies(profile);
+        Map<String, UserProgress> progressByTopic = progressRepository.findByUserId(userId).stream()
+                .collect(Collectors.toMap(UserProgress::getTopicId, progress -> progress));
+        Set<String> directTargetTopicIds = resolveDirectTargetTopicIds(profile, desiredTechnologies, topics);
+        Set<String> requiredTopicIds = resolveRequiredTopicIds(
+                profile,
+                desiredTechnologies,
+                directTargetTopicIds,
+                topics,
+                dependencies,
+                progressByTopic
+        );
+        List<String> orderedTopicIds = topologicalTopicIds(topics, dependencies, desiredTechnologies).stream()
+                .filter(requiredTopicIds::contains)
+                .filter(topicId -> !isMastered(progressByTopic.get(topicId)))
+                .toList();
+        return new RoutePlan(topics, dependencies, profile, desiredTechnologies, directTargetTopicIds, orderedTopicIds, progressByTopic);
+    }
+
     private Set<String> desiredTechnologies(UserProfile profile) {
-        return profile == null ? Set.of() : profile.getDesiredTechnologies();
+        if (profile == null) {
+            return Set.of();
+        }
+        Set<String> technologies = new LinkedHashSet<>(profile.getDesiredTechnologies());
+        if (profile.getCareerGoalId() != null && !profile.getCareerGoalId().isBlank()) {
+            careerGoalRepository.findById(profile.getCareerGoalId())
+                    .map(CareerGoal::getTechnologies)
+                    .ifPresent(technologies::addAll);
+        }
+        return technologies;
+    }
+
+    private List<String> explanationForPlan(RoutePlan plan, List<RouteItemDto> items) {
+        List<String> explanations = new ArrayList<>();
+        SkillLevel level = plan.profile() == null ? SkillLevel.BEGINNER : plan.profile().getCurrentLevel();
+        explanations.add("Старт выбран по первому неосвоенному блоку, который можно проходить с учётом зависимостей.");
+        explanations.add("Уровень " + level + " влияет на глубину предшественников: новичку добавляется полная цепочка, среднему уровню ближние зависимости, продвинутому только целевые блоки и слабые места.");
+        if (!plan.desiredTechnologies().isEmpty()) {
+            explanations.add("Целевые темы найдены по технологиям и карьерной цели: " + String.join(", ", plan.desiredTechnologies()) + ".");
+        }
+        long practiceOnly = items.stream().filter(item -> item.mode() == RouteItemMode.PRACTICE_ONLY).count();
+        if (practiceOnly > 0) {
+            explanations.add("Некоторые блоки включены как PRACTICE_ONLY, потому что базовая теория уже не является главным риском.");
+        }
+        if (items.isEmpty()) {
+            explanations.add("Все найденные целевые блоки уже освоены или не попали в выбранные интересы.");
+        }
+        return explanations;
+    }
+
+    private int estimatedHours(RouteItemMode mode, Topic topic) {
+        int base = switch (mode) {
+            case PRACTICE_ONLY -> 3;
+            case ADDITIONAL_SUPPORT -> 4;
+            case FULL -> 6;
+        };
+        if (topic != null && topic.isTargetTopic()) {
+            base += 2;
+        }
+        return base;
     }
 
     private Set<String> resolveDirectTargetTopicIds(UserProfile profile, Set<String> desiredTechnologies, List<Topic> topics) {
@@ -654,5 +793,16 @@ public class RouteService {
     }
 
     private record TopicDepth(String topicId, int depth) {
+    }
+
+    private record RoutePlan(
+            List<Topic> topics,
+            List<TopicDependency> dependencies,
+            UserProfile profile,
+            Set<String> desiredTechnologies,
+            Set<String> directTargetTopicIds,
+            List<String> orderedTopicIds,
+            Map<String, UserProgress> progressByTopic
+    ) {
     }
 }
